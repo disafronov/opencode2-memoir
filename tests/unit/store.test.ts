@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, it } from "node:test";
 import type { Plugin } from "@opencode/plugin";
-import { ensureStore, resolveStore, runMemoir, slug } from "../../src/store.js";
+import { confirmCheckout, ensureStore, resolveStore, runMemoir, slug } from "../../src/store.js";
 import { type FakeMemoir, installFakeMemoir } from "./fake-cli.js";
 
 let fake: FakeMemoir | undefined;
@@ -105,5 +105,52 @@ describe("Memoir CLI invocation", () => {
       "cwd:/tmp",
       "store:/tmp/store",
     ]);
+  });
+});
+
+describe("checkout confirmation", () => {
+  const output = (payload: Record<string, unknown>): string => `${JSON.stringify(payload)}\n`;
+
+  it("accepts a successful checkout on the requested branch", () => {
+    const result = {
+      code: 0,
+      stdout: output({ success: true, current_branch: "feature", error: null }),
+      stderr: "",
+    };
+    assert.deepEqual(confirmCheckout(result, "feature"), { ok: true });
+  });
+
+  it("rejects a successful exit on a different branch", () => {
+    const result = {
+      code: 0,
+      stdout: output({ success: true, current_branch: "main", error: null }),
+      stderr: "",
+    };
+    const confirmation = confirmCheckout(result, "feature");
+    assert.equal(confirmation.ok, false);
+    assert.match(confirmation.ok ? "" : confirmation.reason, /main.*feature/);
+  });
+
+  it("reports the stderr of a failed checkout", () => {
+    const result = { code: 2, stdout: "", stderr: "Branch or commit 'feature' not found" };
+    const confirmation = confirmCheckout(result, "feature");
+    assert.equal(confirmation.ok, false);
+    assert.match(confirmation.ok ? "" : confirmation.reason, /not found/);
+  });
+
+  it("rejects a checkout whose output cannot be parsed", () => {
+    const result = { code: 0, stdout: "Switched to feature\n", stderr: "" };
+    assert.equal(confirmCheckout(result, "feature").ok, false);
+  });
+
+  it("reports the memoir error of an unsuccessful result", () => {
+    const result = {
+      code: 0,
+      stdout: output({ success: false, current_branch: "", error: "branch is locked" }),
+      stderr: "",
+    };
+    const confirmation = confirmCheckout(result, "feature");
+    assert.equal(confirmation.ok, false);
+    assert.match(confirmation.ok ? "" : confirmation.reason, /branch is locked/);
   });
 });

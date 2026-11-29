@@ -4,7 +4,7 @@ import { MEMOIR_TOOL_PREFIX } from "./mcp.js";
 import { type CaptureModel, resolveCaptureModel } from "./model.js";
 import type { ActiveCapture, MemoirState } from "./state.js";
 import { deferred, withStoreLock } from "./state.js";
-import { checkoutBranch } from "./store.js";
+import { checkoutBranch, confirmCheckout } from "./store.js";
 
 type ContextPart = {
   type?: string;
@@ -227,7 +227,13 @@ async function runCapture(
       attempted = true;
       if (capture.branch) {
         const checkout = await checkoutBranch(state.storePath, capture.branch);
-        if (checkout.code !== 0) return;
+        const confirmed = confirmCheckout(checkout, capture.branch);
+        if (!confirmed.ok) {
+          console.error(
+            `[memoir] branch checkout for ${capture.branch} was not confirmed: ${confirmed.reason}`,
+          );
+          return;
+        }
       }
 
       const created = await ctx.session.create({
