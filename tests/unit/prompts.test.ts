@@ -31,6 +31,10 @@ describe("generated prompts", () => {
     }
     assert.match(capture, /Memoir remember tool/);
     assert.match(capture, /Memoir summarize tool/);
+    // Capture must check the stored value before writing, otherwise the same
+    // fact is re-remembered on every turn and the store grows a commit per turn.
+    assert.match(capture, /Memoir get tool on the closest matching key before storing/);
+    assert.match(capture, /do not store it again/);
     assert.match(capture, /\[Human\]/);
     assert.match(capture, /\[Assistant\]/);
     assert.match(onboard, /codebase:onboard/);
