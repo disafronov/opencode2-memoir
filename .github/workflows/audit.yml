@@ -30,5 +30,16 @@ jobs:
           cache: npm
           cache-dependency-path: package-lock.json
 
+      # The package has no runtime dependencies and ships a bundle whose only
+      # external is the host-provided @opencode/plugin peer, so --omit=dev
+      # would audit an empty tree. Gate only on high and critical findings.
       - name: Audit dependencies
+        if: github.event_name != 'schedule'
         run: npm audit --audit-level=high
+
+      # Scheduled drift check: every moderate finding currently comes from the
+      # @opencode/plugin dependency tree, which only an SDK bump can fix. A red
+      # nightly run is a signal to bump, not a reason to block pull requests.
+      - name: Audit dependencies for drift
+        if: github.event_name == 'schedule'
+        run: npm audit --audit-level=moderate
