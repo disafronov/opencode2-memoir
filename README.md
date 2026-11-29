@@ -83,12 +83,29 @@ event or capture.
 
 ### MCP checkout
 
-Memoir 0.2.9 cannot create a branch through MCP: `memoir_checkout` calls the
-branch service with a keyword it does not accept and reads result attributes it
-does not expose. The adapter therefore starts `memoir-mcp` through
-`memoir-mcp-compat.py`, which replaces that helper and then runs the unmodified
-server. When the entry point or its interpreter cannot be resolved, the plain
-`memoir-mcp` command is used and only checkout is affected.
+`memoir_checkout` in Memoir 0.2.9 is unusable, and both defects are in the same
+seven-line function of `src/memoir/mcp/server.py`:
+
+- the server calls `BranchService.checkout(target, create=create)`, but the
+  method accepts `create_branch` and `create_if_missing`, so every call, even
+  `create: false`, fails with
+  `TypeError: BranchService.checkout() got an unexpected keyword argument 'create'`;
+- the server returns `result.branch`, `result.commit` and `result.created`,
+  which `CheckoutResult` does not have, so fixing the keyword alone only moves
+  the failure to an `AttributeError`.
+
+The adapter therefore starts `memoir-mcp` through `memoir-mcp-compat.py`, which
+replaces the module-level helper the tool calls and then runs the unmodified
+server. The wrapper is launched with the interpreter from the `memoir-mcp`
+shebang, which is also the only interpreter that owns the Memoir package. When
+the entry point or its interpreter cannot be resolved, the plain `memoir-mcp`
+command is used and only checkout is affected.
+
+This is a workaround for a pinned upstream version, not a feature: delete
+`memoir-mcp-compat.py` and the wrapper launch as soon as the vendored submodule
+and the installed package both carry the upstream fix. Branch synchronization
+and capture never depended on the MCP tool; they use `memoir checkout -b` and
+verify the result.
 
 ## Automatic capture
 
