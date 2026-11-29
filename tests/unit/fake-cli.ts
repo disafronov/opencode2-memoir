@@ -25,6 +25,12 @@ export async function installFakeMemoir(): Promise<FakeMemoir> {
       'printf "cwd:%s\\n" "$PWD" >> "$MEMOIR_FAKE_LOG"',
       'printf "store:%s\\n" "${MEMOIR_STORE:-}" >> "$MEMOIR_FAKE_LOG"',
       'if [ -n "${MEMOIR_FAKE_SLEEP:-}" ]; then sleep "$MEMOIR_FAKE_SLEEP"; fi',
+      // Mirror the real `memoir --json checkout -b <branch>` document so the
+      // adapter can confirm the branch it asked for.
+      'if [ "$2" = "checkout" ]; then',
+      "  for branch do :; done",
+      '  printf \'{"success": true, "target": "%s", "current_branch": "%s", "message": "", "error": null}\\n\' "$branch" "$branch"',
+      "fi",
       'exit "${MEMOIR_FAKE_EXIT:-0}"',
       "",
     ].join("\n"),

@@ -86,3 +86,50 @@ export async function ensureStore(storePath: string): Promise<string> {
 export async function checkoutBranch(storePath: string, branch: string): Promise<CliResult> {
   return runMemoir(["--json", "checkout", "-b", branch], storePath, storePath);
 }
+
+/** Outcome of verifying that a checkout landed on the requested branch. */
+export type CheckoutConfirmation = { ok: true } | { ok: false; reason: string };
+
+/** First non-empty line of command output, for one-line log messages. */
+function firstLine(text: string): string {
+  const line = text.split("\n").find((value) => value.trim().length > 0);
+  return (line ?? "").trim();
+}
+
+/**
+ * Verify a checkout against the JSON document printed by `memoir --json`.
+ *
+ * A zero exit code is not enough: the store may land on a different branch
+ * than the one the caller needs, so the reported branch is checked as well.
+ */
+export function confirmCheckout(result: CliResult, branch: string): CheckoutConfirmation {
+  const detail = firstLine(result.stderr) || firstLine(result.stdout) || "no output";
+
+  if (result.code !== 0) {
+    return { ok: false, reason: `exit ${result.code}: ${detail}` };
+  }
+
+  let payload: unknown;
+  try {
+    payload = JSON.parse(result.stdout);
+  } catch {
+    return { ok: false, reason: `unreadable checkout output: ${detail}` };
+  }
+
+  if (typeof payload !== "object" || payload === null) {
+    return { ok: false, reason: `unreadable checkout output: ${detail}` };
+  }
+
+  const value = payload as { success?: unknown; current_branch?: unknown; error?: unknown };
+  if (value.success !== true) {
+    const error = typeof value.error === "string" && value.error ? value.error : detail;
+    return { ok: false, reason: `memoir reported failure: ${error}` };
+  }
+
+  if (value.current_branch !== branch) {
+    const current = typeof value.current_branch === "string" ? value.current_branch : "unknown";
+    return { ok: false, reason: `checked out ${current}, expected ${branch}` };
+  }
+
+  return { ok: true };
+}
