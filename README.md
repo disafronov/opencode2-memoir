@@ -81,6 +81,15 @@ Manual `memoir checkout` calls, from the main agent or an external process, are
 outside adapter control. They are not actively corrected until a later branch
 event or capture.
 
+### MCP checkout
+
+Memoir 0.2.9 cannot create a branch through MCP: `memoir_checkout` calls the
+branch service with a keyword it does not accept and reads result attributes it
+does not expose. The adapter therefore starts `memoir-mcp` through
+`memoir-mcp-compat.py`, which replaces that helper and then runs the unmodified
+server. When the entry point or its interpreter cannot be resolved, the plain
+`memoir-mcp` command is used and only checkout is affected.
+
 ## Automatic capture
 
 Completed root, user-facing turns are captured best-effort after
@@ -88,6 +97,7 @@ Completed root, user-facing turns are captured best-effort after
 
 - identifies the exact turn from the event ID and the corresponding idle message;
 - extracts only user and assistant text;
+- confirms that the store is on the captured branch;
 - creates a hidden `memoir` session;
 - runs the adapted Memoir capture prompt;
 - waits for completion and removes the temporary session.
