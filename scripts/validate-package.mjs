@@ -9,6 +9,7 @@ const required = [
   "dist/index.d.ts",
   "dist/prompts/capture-system.txt",
   "dist/prompts/onboard-command.txt",
+  "memoir-mcp-compat.py",
 ];
 
 const output = execFileSync("npm", ["pack", "--dry-run", "--json"], {
