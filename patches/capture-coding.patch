@@ -30,7 +30,7 @@
 +  - `path`: exactly 3 levels (category.subcategory.type).
  
 -${TAXONOMY_BLOCK}
-+You may call the Memoir summarize tool with depth 3 to see existing paths and reuse a matching one. It is optional guidance, not a prerequisite: an empty result or an empty store must not block capture. If no existing path fits, create a valid 3-level path; it may start a new top-level category. Do not invent a separate taxonomy system.
++Call the Memoir summarize tool with depth 3 to see existing paths, then call the Memoir get tool on the closest matching key before storing a fact. If the stored content already states the same fact — even in different words — do not store it again: it is already remembered. An empty result or an empty store must not block capture; if no existing path fits, create a valid 3-level path, and it may start a new top-level category. Do not invent a separate taxonomy system.
  
  RULES:
 -- Output 0-6 lines. ZERO is the default and expected outcome. Prove a fact earns its slot before you emit it.
