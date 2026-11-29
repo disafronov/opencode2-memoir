@@ -1,5 +1,11 @@
+import { execFile } from "node:child_process";
+import { readFile } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
 import type { Mcp, Plugin } from "@opencode/plugin";
 import type { MemoirState } from "./state.js";
+
+const execFileAsync = promisify(execFile);
 
 /** Fixed MCP server name; the plugin is the authoritative owner of `memoir`. */
 export const MEMOIR_SERVER_NAME = "memoir";
@@ -7,11 +13,49 @@ export const MEMOIR_SERVER_NAME = "memoir";
 /** Effective OpenCode tool prefix for the `memoir` namespace. */
 export const MEMOIR_TOOL_PREFIX = `${MEMOIR_SERVER_NAME}_`;
 
+/** Absolute path of the packaged compatibility wrapper. */
+function compatScript(): string {
+  return fileURLToPath(new URL("../memoir-mcp-compat.py", import.meta.url));
+}
+
+/** The installed entry point, used whenever the wrapper cannot be resolved. */
+function plainCommand(storePath: string): string[] {
+  return ["memoir-mcp", "--store", storePath];
+}
+
+/**
+ * Run the wrapper under the interpreter that owns the Memoir installation.
+ *
+ * The wrapper is a Python script and must import the installed `memoir`
+ * package, so the interpreter is taken from the `memoir-mcp` entry point
+ * shebang instead of the ambient `python3`. Anything unexpected falls back to
+ * the plain entry point: a server without checkout is still useful.
+ */
+async function compatCommand(storePath: string): Promise<string[]> {
+  const located = await execFileAsync("/bin/sh", ["-c", "command -v memoir-mcp"], {
+    encoding: "utf8",
+  });
+  const entryPoint = located.stdout.trim().split("\n")[0] ?? "";
+  if (!entryPoint) return plainCommand(storePath);
+
+  const head = (await readFile(entryPoint, "utf8")).split("\n", 1)[0] ?? "";
+  const interpreter = head.replace(/^#!\s*/, "").split(/\s+/)[0] ?? "";
+  if (!interpreter.startsWith("/") || interpreter.endsWith("/env")) return plainCommand(storePath);
+
+  return [interpreter, compatScript(), "--store", storePath];
+}
+
 /** Local MCP configuration for the project store. */
-export function memoirConfig(storePath: string): Mcp.ServerConfig {
+export async function memoirConfig(storePath: string): Promise<Mcp.ServerConfig> {
+  let command = plainCommand(storePath);
+  try {
+    command = await compatCommand(storePath);
+  } catch {
+    // Keep the plain entry point when the wrapper cannot be resolved.
+  }
   return {
     type: "local",
-    command: ["memoir-mcp", "--store", storePath],
+    command,
     cwd: storePath,
     environment: { MEMOIR_STORE: storePath },
     codemode: false,
@@ -43,7 +87,7 @@ export function permissionRules(): Array<{
  * never modifying user configuration files, and never touching other servers.
  */
 export async function registerMemoirMcp(ctx: Plugin.Context, state: MemoirState): Promise<void> {
-  const desired = memoirConfig(state.storePath);
+  const desired = await memoirConfig(state.storePath);
   await ctx.mcp.transform((editor) => {
     editor.set(MEMOIR_SERVER_NAME, desired);
     state.mcpReady = true;

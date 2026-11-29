@@ -1,5 +1,9 @@
 import assert from "node:assert/strict";
+import { chmod, mkdtemp, rm, stat, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, it } from "node:test";
+import { fileURLToPath } from "node:url";
 import type { Mcp, Plugin } from "@opencode/plugin";
 import {
   MEMOIR_SERVER_NAME,
@@ -73,14 +77,14 @@ describe("MCP ownership", () => {
   it("registers under the exact name memoir when no such server is configured", async () => {
     const h = harness({});
     await registerMemoirMcp(h.ctx, testState(h.ctx));
-    assert.deepEqual(h.entries.memoir, memoirConfig("/tmp/store"));
+    assert.deepEqual(h.entries.memoir, await memoirConfig("/tmp/store"));
   });
 
   it("unconditionally overrides a user-defined memoir configuration", async () => {
     const user: Mcp.ServerConfig = { type: "local", command: ["sleep", "60"], disabled: false };
     const h = harness({ memoir: user });
     await registerMemoirMcp(h.ctx, testState(h.ctx));
-    assert.deepEqual(h.entries.memoir, memoirConfig("/tmp/store"));
+    assert.deepEqual(h.entries.memoir, await memoirConfig("/tmp/store"));
     assert.notDeepEqual(h.entries.memoir, user);
   });
 
@@ -97,7 +101,7 @@ describe("MCP ownership", () => {
     const h = harness({});
     const state = testState(h.ctx);
     await registerMemoirMcp(h.ctx, state);
-    const desired = memoirConfig("/tmp/store");
+    const desired = await memoirConfig("/tmp/store");
 
     // A user re-adds a conflicting memoir entry; a reload re-applies ours.
     h.entries.memoir = { type: "local", command: ["sleep", "60"] };
@@ -132,15 +136,56 @@ describe("MCP ownership", () => {
 });
 
 describe("memoirConfig", () => {
-  it("is a disabled-protocol local memoir-mcp server for the store", () => {
-    assert.deepEqual(memoirConfig("/tmp/store"), {
-      type: "local",
-      command: ["memoir-mcp", "--store", "/tmp/store"],
-      cwd: "/tmp/store",
-      environment: { MEMOIR_STORE: "/tmp/store" },
-      codemode: false,
-      protocol: "legacy",
-      disabled: false,
+  const compat = fileURLToPath(new URL("../../memoir-mcp-compat.py", import.meta.url));
+
+  /** Put a single `memoir-mcp` entry point, or none, on PATH for the duration. */
+  async function withEntryPoint<T>(script: string | undefined, run: () => Promise<T>): Promise<T> {
+    const dir = await mkdtemp(join(tmpdir(), "memoir-mcp-bin-"));
+    const previous = process.env.PATH;
+    try {
+      if (script !== undefined) {
+        const file = join(dir, "memoir-mcp");
+        await writeFile(file, script);
+        await chmod(file, 0o755);
+      }
+      process.env.PATH = dir;
+      return await run();
+    } finally {
+      process.env.PATH = previous;
+      await rm(dir, { recursive: true, force: true });
+    }
+  }
+
+  it("ships the compatibility wrapper in the package", async () => {
+    const info = await stat(compat);
+    assert.ok(info.isFile());
+  });
+
+  it("runs the wrapper under the interpreter of the memoir-mcp entry point", async () => {
+    await withEntryPoint("#!/bin/sh\nexit 0\n", async () => {
+      assert.deepEqual(await memoirConfig("/tmp/store"), {
+        type: "local",
+        command: ["/bin/sh", compat, "--store", "/tmp/store"],
+        cwd: "/tmp/store",
+        environment: { MEMOIR_STORE: "/tmp/store" },
+        codemode: false,
+        protocol: "legacy",
+        disabled: false,
+      });
+    });
+  });
+
+  it("falls back to the plain entry point when memoir-mcp is not installed", async () => {
+    await withEntryPoint(undefined, async () => {
+      const config = await memoirConfig("/tmp/store");
+      assert.deepEqual(config.command, ["memoir-mcp", "--store", "/tmp/store"]);
+    });
+  });
+
+  it("falls back to the plain entry point when the shebang is not an absolute interpreter", async () => {
+    await withEntryPoint("#!/usr/bin/env python\n", async () => {
+      const config = await memoirConfig("/tmp/store");
+      assert.deepEqual(config.command, ["memoir-mcp", "--store", "/tmp/store"]);
     });
   });
 });

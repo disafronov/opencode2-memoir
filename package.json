@@ -13,6 +13,7 @@
   },
   "files": [
     "dist",
+    "memoir-mcp-compat.py",
     "NOTICE.md",
     "README.md",
     "LICENSE"
