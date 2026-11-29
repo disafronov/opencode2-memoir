@@ -196,13 +196,25 @@ old MCP child or in-flight handler can survive it.
 
 ```sh
 git submodule update --init --recursive
-npm install
-npm run lint
-npm run typecheck
-npm run build
-npm test
+make install          # npm install plus pre-commit hooks
+make lint
+make typecheck
+make build
+make test
+make audit
 OPENCODE_BIN=/path/to/opencode npm run test:integration
 ```
+
+`make help` lists every target. `make install` needs `pre-commit`
+(`pipx install pre-commit` or `uv tool install pre-commit`):
+
+- `pre-commit` stage: file hygiene, markdownlint, `make lint`, `make typecheck`;
+- `commit-msg` stage: Conventional Commits and `Signed-off-by`;
+- `pre-push` stage: `make test build`.
+
+`patches/` is excluded from the whitespace hooks because the prompt build
+applies those patches with `--fuzz=0`. Dependency auditing runs locally through
+`make audit` and in CI through `.github/workflows/audit.yml`.
 
 Unit tests cover adapter logic. Integration tests use real OpenCode V2.4.1 and
 Memoir 0.2.9, a deterministic local model, real store initialization, real CLI
