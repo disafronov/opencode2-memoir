@@ -13,7 +13,15 @@ export const MEMOIR_SERVER_NAME = "memoir";
 /** Effective OpenCode tool prefix for the `memoir` namespace. */
 export const MEMOIR_TOOL_PREFIX = `${MEMOIR_SERVER_NAME}_`;
 
-/** Absolute path of the packaged compatibility wrapper. */
+/**
+ * Absolute path of the packaged MCP compatibility wrapper.
+ *
+ * Memoir 0.2.9's `memoir_checkout` tool is broken in two ways at once (a wrong
+ * `create` keyword and non-existent result attributes), so MCP cannot create a
+ * branch. `memoir-mcp-compat.py` replaces that helper and then starts the
+ * unmodified server; it documents both defects in its own header. Remove this
+ * wrapper only when the installed Memoir and `vendor/memoir` are fixed.
+ */
 function compatScript(): string {
   return fileURLToPath(new URL("../memoir-mcp-compat.py", import.meta.url));
 }
