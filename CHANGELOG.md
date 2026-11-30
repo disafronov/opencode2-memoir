@@ -1,3 +1,15 @@
+## [1.2.0](https://github.com/disafronov/opencode2-memoir/compare/v1.1.0...v1.2.0) (2026-11-30)
+
+### Features
+
+* **mcp:** start memoir-mcp through a checkout compatibility wrapper ([aa80d7f](https://github.com/disafronov/opencode2-memoir/commit/aa80d7f646b68b9b2ce3fac2d9fbd3e56ec62e8a))
+
+### Bug Fixes
+
+* **capture:** check stored memory before writing a fact ([ffa1d25](https://github.com/disafronov/opencode2-memoir/commit/ffa1d253a726c81a3f286d93b00f058847139e1c))
+* **capture:** confirm the branch checkout before capturing ([896391a](https://github.com/disafronov/opencode2-memoir/commit/896391a53f618ef30f61fb80a3a45233f963a0ae))
+* **mcp:** let PATH wrappers own memoir-mcp when they are not Python ([5fd4f0d](https://github.com/disafronov/opencode2-memoir/commit/5fd4f0d7a2611fe92d11078944f5ed65723137af))
+
 ## [1.1.0](https://github.com/disafronov/opencode2-memoir/compare/v1.0.1...v1.1.0) (2026-11-27)
 
 ### Features
