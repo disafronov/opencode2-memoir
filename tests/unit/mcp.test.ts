@@ -162,16 +162,23 @@ describe("memoirConfig", () => {
   });
 
   it("runs the wrapper under the interpreter of the memoir-mcp entry point", async () => {
-    await withEntryPoint("#!/bin/sh\nexit 0\n", async () => {
+    await withEntryPoint("#!/usr/bin/python3.14\n", async () => {
       assert.deepEqual(await memoirConfig("/tmp/store"), {
         type: "local",
-        command: ["/bin/sh", compat, "--store", "/tmp/store"],
+        command: ["/usr/bin/python3.14", compat, "--store", "/tmp/store"],
         cwd: "/tmp/store",
         environment: { MEMOIR_STORE: "/tmp/store" },
         codemode: false,
         protocol: "legacy",
         disabled: false,
       });
+    });
+  });
+
+  it("falls back to the plain entry point for a shell wrapper script", async () => {
+    await withEntryPoint('#!/bin/sh\nexec /usr/bin/python3.14 /opt/memoir-mcp "$@"\n', async () => {
+      const config = await memoirConfig("/tmp/store");
+      assert.deepEqual(config.command, ["memoir-mcp", "--store", "/tmp/store"]);
     });
   });
 

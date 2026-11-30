@@ -48,7 +48,10 @@ async function compatCommand(storePath: string): Promise<string[]> {
 
   const head = (await readFile(entryPoint, "utf8")).split("\n", 1)[0] ?? "";
   const interpreter = head.replace(/^#!\s*/, "").split(/\s+/)[0] ?? "";
-  if (!interpreter.startsWith("/") || interpreter.endsWith("/env")) return plainCommand(storePath);
+  // Only a Python interpreter can run the wrapper. Anything else, including a
+  // shell shim that re-executes the real server, must keep control: the
+  // integration harness replaces memoir-mcp exactly that way.
+  if (!/^\/.*\/python[0-9.]*$/.test(interpreter)) return plainCommand(storePath);
 
   return [interpreter, compatScript(), "--store", storePath];
 }
