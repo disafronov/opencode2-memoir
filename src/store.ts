@@ -1,5 +1,6 @@
 import { execFile } from "node:child_process";
 import { existsSync, realpathSync } from "node:fs";
+import { mkdir } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { promisify } from "node:util";
@@ -75,6 +76,8 @@ export async function ensureStore(storePath: string): Promise<string> {
   // initialized store. `memoir new` refuses a store with commits, so do not
   // call it again on restart or on a reused store override.
   if (existsSync(join(storePath, ".git"))) return safeRealpath(storePath);
+  // The spawn cwd and the store parent may not exist on a fresh machine.
+  await mkdir(dirname(storePath), { recursive: true });
   const created = await runMemoir(["--json", "new", storePath], dirname(storePath));
   if (created.code !== 0) {
     throw new Error(`memoir new failed for ${storePath}: ${created.stderr || created.stdout}`);
