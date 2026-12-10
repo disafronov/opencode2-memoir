@@ -146,7 +146,7 @@ async function runSync(state: MemoirState): Promise<void> {
           return "retry" as const;
         }
 
-        const result = await checkoutBranch(state.storePath, targetBranch);
+        const result = await checkoutBranch(state.launcher, state.storePath, targetBranch);
         if (result.code !== 0) {
           state.branch.syncError = new Error(
             `memoir checkout -b ${targetBranch} failed: ${result.stderr || result.stdout}`,

@@ -3,7 +3,15 @@ import { after, before, describe, it } from "node:test";
 import type { Plugin } from "@opencode/plugin";
 import { handleExecutionSucceeded } from "../../src/capture.js";
 import { createState, type MemoirState } from "../../src/state.js";
+import type { MemoirLauncher } from "../../src/store.js";
 import { type FakeMemoir, installFakeMemoir } from "./fake-cli.js";
+
+/** The launcher shape the fake uvx fixture on PATH resolves to. */
+const uvx: MemoirLauncher = {
+  kind: "uvx",
+  spec: "memoir-ai[mcp]",
+  command: ["uvx", "--from", "memoir-ai[mcp]"],
+};
 
 type CreateInput = { agent?: string; title?: string; model?: unknown };
 
@@ -65,7 +73,7 @@ function makeHarness(sessionModel?: { id: string; providerID: string; variant?: 
     },
   } as unknown as Plugin.Context;
 
-  const state = createState(ctx, process.cwd());
+  const state = createState(ctx, process.cwd(), uvx);
   state.captureEnabled = true;
   state.branchSyncEnabled = true;
   state.branch.vcsKnown = true;

@@ -1,4 +1,5 @@
 import type { Plugin } from "@opencode/plugin";
+import type { MemoirLauncher } from "./store.js";
 
 /** How the adapter treats branch changes and the capture that produced them. */
 export type SyncMode = "ok" | "suppressed" | "unsafe";
@@ -33,6 +34,7 @@ export type BranchState = {
 export type MemoirState = {
   ctx: Plugin.Context;
   storePath: string;
+  launcher: MemoirLauncher;
   mcpReady: boolean;
   onReady?: () => void;
   captureEnabled: boolean;
@@ -46,10 +48,15 @@ export type MemoirState = {
 };
 
 /** Create the one state object for a plugin setup. */
-export function createState(ctx: Plugin.Context, storePath: string): MemoirState {
+export function createState(
+  ctx: Plugin.Context,
+  storePath: string,
+  launcher: MemoirLauncher = { kind: "none" },
+): MemoirState {
   return {
     ctx,
     storePath,
+    launcher,
     mcpReady: false,
     captureEnabled: false,
     branchSyncEnabled: false,

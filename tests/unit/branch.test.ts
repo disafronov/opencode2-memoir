@@ -12,7 +12,15 @@ import {
   snapshot,
 } from "../../src/branch.js";
 import { createState, deferred, type MemoirState } from "../../src/state.js";
+import type { MemoirLauncher } from "../../src/store.js";
 import { type FakeMemoir, installFakeMemoir } from "./fake-cli.js";
+
+/** The launcher shape the fake uvx fixture on PATH resolves to. */
+const uvx: MemoirLauncher = {
+  kind: "uvx",
+  spec: "memoir-ai[mcp]",
+  command: ["uvx", "--from", "memoir-ai[mcp]"],
+};
 
 let fake: FakeMemoir | undefined;
 afterEach(async () => {
@@ -28,7 +36,7 @@ function testState(): MemoirState {
     },
     options: {},
   } as unknown as Plugin.Context;
-  const state = createState(ctx, "/tmp");
+  const state = createState(ctx, "/tmp", uvx);
   state.branchSyncEnabled = true;
   state.branch.vcsKnown = true;
   state.branch.desiredProvider = "git";
