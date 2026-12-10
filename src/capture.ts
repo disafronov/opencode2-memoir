@@ -226,7 +226,7 @@ async function runCapture(
 
       attempted = true;
       if (capture.branch) {
-        const checkout = await checkoutBranch(state.storePath, capture.branch);
+        const checkout = await checkoutBranch(state.launcher, state.storePath, capture.branch);
         const confirmed = confirmCheckout(checkout, capture.branch);
         if (!confirmed.ok) {
           console.error(

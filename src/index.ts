@@ -9,7 +9,13 @@ import { clearExecutionStart, handleExecutionSucceeded, recordExecutionStart } f
 import { registerMemoirMcp } from "./mcp.js";
 import { loadCapturePrompt, loadOnboardPrompt } from "./prompts.js";
 import { capabilities, createState, type MemoirState } from "./state.js";
-import { ensureStore, resolveStore } from "./store.js";
+import {
+  ensureStore,
+  launchPrefix,
+  resolveLauncher,
+  resolveMemoirVersion,
+  resolveStore,
+} from "./store.js";
 
 type Registration = { dispose: () => Promise<void> };
 
@@ -33,8 +39,11 @@ export default Plugin.define({
     let state: MemoirState;
     try {
       const storePath = resolveStore(ctx);
-      const canonicalStore = await ensureStore(storePath);
-      state = createState(ctx, canonicalStore);
+      const version = resolveMemoirVersion(ctx);
+      const launcher = await resolveLauncher(version);
+      log(`launching Memoir via ${launchPrefix(launcher)}`);
+      const canonicalStore = await ensureStore(launcher, storePath);
+      state = createState(ctx, canonicalStore, launcher);
     } catch (error) {
       log("store setup failed; plugin is inert", error);
       return noopCleanup;

@@ -41,8 +41,14 @@ imported by the server.
 # its own.
 #
 # Do not "simplify" this into a check for the buggy version: the wrapper is
-# also the reason the MCP server process runs under the interpreter that owns
-# the Memoir installation instead of the ambient ``python3``.
+# also the reason the MCP server process runs in the same uv-managed
+# environment as Memoir (``uvx --from <spec> python <wrapper>``), so it imports
+# the exact package the CLI uses instead of the ambient ``python3``.
+#
+# The wrapper is launched unconditionally by src/mcp.ts, but ``apply()`` is
+# signature-gated (``has_compat_target``): on a Memoir build where upstream has
+# fixed both defects it does nothing and the server runs unmodified. That keeps
+# the unpinned (latest) launch safe against future upstream releases.
 """
 
 from __future__ import annotations
@@ -74,11 +80,48 @@ def apply() -> None:
     ``build_server``; it resolves ``checkout`` as a module global at call time,
     so rebinding the attribute before ``server.main()`` builds the server is
     enough and no upstream file has to be edited.
+
+    The patch is signature-gated: it is installed only when the running Memoir
+    still carries the upstream defects (non-zero/unknown signatures or missing
+    result fields). On a fixed upstream build this function is a no-op and the
+    server runs unmodified, which makes it safe to keep the wrapper launch for
+    unpinned/future versions until the wrapper can be deleted outright.
     """
     if getattr(server.checkout, "_memoir_compat", False):
         return
+    if not has_compat_target():
+        return
     checkout._memoir_compat = True  # type: ignore[attr-defined]
     server.checkout = checkout
+
+
+def has_compat_target() -> bool:
+    """Whether the running Memoir still exhibits the ``checkout`` defects.
+
+    Both defects must be present for the workaround to be needed:
+
+    * the server module-level ``checkout`` still passes the unsupported
+      ``create`` keyword to ``BranchService.checkout`` — detectable because the
+      service method does not accept ``create`` (bug 1), and
+    * ``CheckoutResult`` still lacks the ``branch``/``commit``/``created``
+      attributes the server reads (bug 2).
+
+    The check inspects signatures and dataclass fields only; it never calls
+    into a store, so it is safe to run before the server starts.
+    """
+    import inspect
+
+    try:
+        from memoir.services.branch_service import BranchService
+        from memoir.services.models import CheckoutResult
+    except Exception:  # noqa: BLE001 - import failure must not break the server
+        return False
+
+    params = set(inspect.signature(BranchService.checkout).parameters)
+    forwards_unsupported_create = "create" not in params
+    fields = set(getattr(CheckoutResult, "__annotations__", {}))
+    result_is_broken = not {"branch", "commit", "created"} <= fields
+    return forwards_unsupported_create and result_is_broken
 
 
 if __name__ == "__main__":

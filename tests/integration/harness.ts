@@ -1,5 +1,5 @@
 import { type ChildProcess, execFile, spawn } from "node:child_process";
-import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createServer, type Server } from "node:http";
 import { createServer as createTcpServer } from "node:net";
 import { tmpdir } from "node:os";
@@ -7,6 +7,24 @@ import { join } from "node:path";
 import { promisify } from "node:util";
 
 const exec = promisify(execFile);
+
+function memoirSpec(): string {
+  const version = process.env.MEMOIR_VERSION?.trim();
+  return version ? `memoir-ai[mcp]${version}` : "memoir-ai[mcp]";
+}
+
+/** CLI argv prefix for Memoir store assertions (matches the plugin's uvx model). */
+function memoirCli(): string[] {
+  const bin = process.env.MEMOIR_BIN?.trim();
+  if (bin) return [bin];
+  return ["uvx", "--from", memoirSpec(), "memoir"];
+}
+
+async function execMemoir(args: string[], cwd: string): Promise<string> {
+  const [cmd, ...prefix] = memoirCli();
+  const result = await exec(cmd, [...prefix, ...args], { cwd, encoding: "utf8" });
+  return result.stdout;
+}
 
 export type ModelRequest = {
   n: number;
@@ -421,11 +439,8 @@ export async function startOpenCode(options: OpenCodeOptions): Promise<OpenCodeH
 
   const status = async (): Promise<Record<string, unknown> | undefined> => {
     try {
-      const result = await exec("memoir", ["-s", store, "--json", "status"], {
-        cwd: store,
-        encoding: "utf8",
-      });
-      return JSON.parse(result.stdout) as Record<string, unknown>;
+      const stdout = await execMemoir(["-s", store, "--json", "status"], store);
+      return JSON.parse(stdout) as Record<string, unknown>;
     } catch {
       return undefined;
     }
@@ -433,11 +448,8 @@ export async function startOpenCode(options: OpenCodeOptions): Promise<OpenCodeH
 
   const get = async (key: string): Promise<boolean> => {
     try {
-      const result = await exec("memoir", ["-s", store, "--json", "get", key, "-n", "default"], {
-        cwd: store,
-        encoding: "utf8",
-      });
-      const parsed = JSON.parse(result.stdout) as { found_count?: number };
+      const stdout = await execMemoir(["-s", store, "--json", "get", key, "-n", "default"], store);
+      const parsed = JSON.parse(stdout) as { found_count?: number };
       return (parsed.found_count ?? 0) > 0;
     } catch {
       return false;
@@ -500,12 +512,6 @@ export async function installAmbiguousMcp(): Promise<{
   const dir = await mkdtemp(join(tmpdir(), "memoir-ambiguous-"));
   const binDir = join(dir, "bin");
   await mkdir(binDir, { recursive: true });
-  const realMcp = process.env.MEMOIR_MCP_BIN ?? "memoir-mcp";
-  const probe = await exec("sh", ["-c", `command -v ${realMcp}`], { encoding: "utf8" });
-  const mcpPath = probe.stdout.trim();
-  const firstLine = (await readFile(mcpPath, "utf8")).split("\n", 1)[0] ?? "";
-  const python = process.env.MEMOIR_PYTHON ?? firstLine.replace(/^#!\s*/, "").trim();
-  if (!python) throw new Error("could not resolve the Memoir MCP Python interpreter");
 
   const wrapper = join(dir, "ambiguous.py");
   await writeFile(
@@ -538,8 +544,16 @@ log("server-start")
 server.main()
 `,
   );
+
+  // The shim must run with a Python that has memoir-ai[mcp] installed. Use uvx
+  // so the test does not depend on a preinstalled memoir-mcp entry point.
+  const spec = memoirSpec();
+  const python = process.env.MEMOIR_PYTHON?.trim();
+  const cmd = python
+    ? `exec ${JSON.stringify(python)} ${JSON.stringify(wrapper)} "$@"`
+    : `exec uvx --from ${JSON.stringify(spec)} python ${JSON.stringify(wrapper)} "$@"`;
   const shim = join(binDir, "memoir-mcp");
-  await writeFile(shim, `#!/bin/sh\nexec "${python}" "${wrapper}" "$@"\n`);
+  await writeFile(shim, `#!/bin/sh\n${cmd}\n`);
   await chmod(shim, 0o755);
   return {
     dir: binDir,

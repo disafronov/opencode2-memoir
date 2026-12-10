@@ -6,13 +6,12 @@ native MCP, VCS, session, and hook APIs to Memoir's native CLI and MCP server.
 ## Requirements
 
 - OpenCode V2.4.1 or a compatible V2 release.
-- `memoir-mcp` and the `memoir` CLI on `PATH`, both provided by:
+- [`uv`](https://docs.astral.sh/uv/getting-started/installation/) with `uvx`
+  available on `PATH`.
 
-  ```sh
-  uv tool install --python 3.13 "memoir-ai[mcp]==0.2.9"
-  ```
-
-- Node.js 24 for building and running the plugin's local checks.
+No pre-installed `memoir-ai[mcp]` package, and no `memoir` or `memoir-mcp`
+executables on `PATH`, are required. The plugin launches Memoir through `uvx`
+(`uv tool run` is the fallback when `uvx` is not present).
 
 ## Install
 
@@ -23,6 +22,44 @@ Add the package to the OpenCode configuration:
   "plugins": ["@zimniy/opencode2-memoir"]
 }
 ```
+
+For local development, point `plugins` at this repository directory. The
+package must be built first (`npm run build`).
+
+## Memoir launch and version
+
+The plugin resolves Memoir in this order:
+
+1. `uvx --from 'memoir-ai[mcp]' ...` (preferred);
+2. `uv tool run --from 'memoir-ai[mcp]' ...` (fallback).
+
+The same requirement string is used for every Memoir CLI and MCP launch inside
+one plugin instance, so the CLI and the MCP server resolve to the same Memoir
+version.
+
+No Memoir version is pinned by default. On a fresh uv cache the first launch
+downloads Memoir; subsequent launches reuse uv's cache. The plugin does not
+clear or force-refresh the cache.
+
+To pin or constrain the Memoir version explicitly, set `options.memoirVersion`
+or the `MEMOIR_VERSION` environment variable (plugin option wins). The value is
+appended to the `memoir-ai[mcp]` requirement verbatim, so both `==0.3.0` and
+`>=0.3,<0.4` are accepted:
+
+```jsonc
+{
+  "plugins": [
+    {
+      "package": "@zimniy/opencode2-memoir",
+      "options": { "memoirVersion": "==0.3.0" }
+    }
+  ]
+}
+```
+
+To update Memoir when no version is pinned, use the normal uv cache refresh for
+the `memoir-ai` package (for example `uv cache clean memoir-ai`, or run once
+with a refreshed uvx resolution). When a version is pinned, change the pin.
 
 A store override can be supplied in the plugin entry:
 
@@ -36,9 +73,6 @@ A store override can be supplied in the plugin entry:
   ]
 }
 ```
-
-For local development, point `plugins` at this repository directory. The
-package must be built first (`npm run build`).
 
 ## Store resolution
 
@@ -55,11 +89,12 @@ Memoir refuses to reinitialize a store with commits.
 The local MCP server is registered under the exact name `memoir`. The plugin is
 the authoritative owner of `memoir` while installed: on every
 `ctx.mcp.transform` invocation, including reloads, it unconditionally sets the
-`memoir` server to `memoir-mcp --store <store>`, overriding any user-defined
-`memoir` configuration in memory. User configuration files are not modified,
-unrelated MCP servers are untouched, and when the plugin is absent the original
-user-defined configuration applies normally. The fixed namespace `memoir`
-yields the effective tool prefix `memoir_`.
+`memoir` server to the Memoir MCP command for the resolved store (launched via
+`uvx`/`uv tool run`), overriding any user-defined `memoir` configuration in
+memory. User configuration files are not modified, unrelated MCP servers are
+untouched, and when the plugin is absent the original user-defined
+configuration applies normally. The fixed namespace `memoir` yields the
+effective tool prefix `memoir_`.
 
 ## Branch synchronization
 
@@ -83,8 +118,9 @@ event or capture.
 
 ### MCP checkout
 
-`memoir_checkout` in Memoir 0.2.9 is unusable, and both defects are in the same
-seven-line function of `src/memoir/mcp/server.py`:
+`memoir_checkout` in Memoir 0.2.9, 0.3.0 and current upstream main is
+unusable, and both defects are in the same seven-line function of
+`src/memoir/mcp/server.py`:
 
 - the server calls `BranchService.checkout(target, create=create)`, but the
   method accepts `create_branch` and `create_if_missing`, so every call, even
@@ -96,16 +132,17 @@ seven-line function of `src/memoir/mcp/server.py`:
 
 The adapter therefore starts `memoir-mcp` through `memoir-mcp-compat.py`, which
 replaces the module-level helper the tool calls and then runs the unmodified
-server. The wrapper is launched with the interpreter from the `memoir-mcp`
-shebang, which is also the only interpreter that owns the Memoir package. When
-the entry point or its interpreter cannot be resolved, the plain `memoir-mcp`
-command is used and only checkout is affected.
+server. The wrapper runs inside the same uv-managed Memoir environment as the
+CLI (`uvx --from <spec> python <wrapper>`), so it imports the same Memoir
+package without relying on system Python or the uv cache layout.
 
-This is a workaround for a pinned upstream version, not a feature: delete
-`memoir-mcp-compat.py` and the wrapper launch as soon as the vendored submodule
-and the installed package both carry the upstream fix. Branch synchronization
-and capture never depended on the MCP tool; they use `memoir checkout -b` and
-verify the result.
+The patch is signature-gated: it applies only when the defective
+`BranchService.checkout`/`CheckoutResult` signature is present and becomes a
+no-op on a fixed upstream build. This makes the wrapper safe for unpinned and
+future Memoir versions. Delete `memoir-mcp-compat.py` and the wrapper launch
+only when the vendored submodule and the supported upstream releases both carry
+the upstream fix. Branch synchronization and capture never depended on the MCP
+tool; they use `memoir checkout -b` and verify the result.
 
 ## Automatic capture
 
@@ -174,6 +211,8 @@ old MCP child or in-flight handler can survive it.
 
 ## Limitations
 
+- The first run on a fresh uv cache downloads Memoir and may take longer than a
+  warm cached run. Subsequent runs reuse the uv cache.
 - A permanently hung capture can delay branch synchronization and foreground
   Memoir calls. The adapter deliberately does not add cancellation timeouts.
 - Multiple OpenCode locations or processes may use different stores
@@ -189,8 +228,23 @@ old MCP child or in-flight handler can survive it.
 - An MCP operation may continue server-side after a session reports success,
   failure, or interruption. The terminal tool-part audit is the documented
   native signal; it does not prove the Python handler has exited.
-- The plugin requires both the Memoir CLI and `memoir-mcp`; `memoir-mcp` alone
-  is insufficient for branch synchronization.
+- The plugin needs both the Memoir CLI and the Memoir MCP server; it launches
+  both through `uvx`/`uv tool run` (the MCP server alone is insufficient for
+  branch synchronization).
+
+## Migration from a pre-installed Memoir setup
+
+1. Remove any global Memoir installation you added only for this plugin (for
+   example `uv tool uninstall memoir-ai` or `pip uninstall memoir-ai`). It is no
+   longer required.
+2. Ensure `uvx` (or `uv`) is available on `PATH`.
+3. Keep the existing OpenCode plugin configuration; the base configuration is
+   unchanged. Remove any manual `memoir` MCP server configuration only if you
+   added it outside the plugin (the plugin owns the `memoir` server while
+   installed).
+4. No store migration is needed: stores are Git-based and remain compatible.
+5. Optionally set `options.memoirVersion` / `MEMOIR_VERSION` if you need a
+   pinned Memoir version.
 
 ## Development
 
@@ -217,9 +271,10 @@ applies those patches with `--fuzz=0`. Dependency auditing runs locally through
 `make audit` and in CI through `.github/workflows/audit.yml`.
 
 Unit tests cover adapter logic. Integration tests use real OpenCode V2.4.1 and
-Memoir 0.2.9, a deterministic local model, real store initialization, real CLI
-checkout, and real MCP execution. The delayed MCP fixture verifies the
-late-write ambiguity contract.
+real Memoir (launched via `uvx`, version selectable with `MEMOIR_VERSION`), a
+deterministic local model, real store initialization, real CLI checkout, and
+real MCP execution. The delayed MCP fixture verifies the late-write ambiguity
+contract.
 
 ## Prompt provenance
 
