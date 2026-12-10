@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const vendor = join(root, "vendor", "memoir");
-const pinned = "0b92609461d8d3ebeacec55ad26d3250b86558e8";
+const pinned = "e6be4d62f276d3d3a360438b3ae8df639702174c";
 const dist = join(root, "dist");
 const prompts = join(dist, "prompts");
 const temp = join(dist, ".prompt-build");
