@@ -283,4 +283,4 @@ The capture and onboarding prompts are generated from Memoir v0.3.0 at commit
 Memoir is Apache-2.0 licensed. See `NOTICE.md`. The generated prompts are included
 in `dist/prompts/`; the `vendor/memoir` submodule is build-time only.
 
-<!-- refactor: validate publishing -->
+<!-- refactor: deps -->
