@@ -92,6 +92,20 @@ describe("Memoir CLI invocation", () => {
     }
   });
 
+  it("creates missing parent directories before initializing a new store", async () => {
+    fake = await installFakeMemoir();
+    const root = await mkdtemp(join(tmpdir(), "memoir-missing-parent-"));
+    const store = join(root, "nested", "deeper", "store");
+    try {
+      const result = await ensureStore(store);
+      assert.equal(result, store);
+      const calls = await fake.calls();
+      assert.deepEqual(calls.slice(0, 3), ["--json", "new", store]);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
   it("returns non-zero exit codes without retrying", async () => {
     fake = await installFakeMemoir();
     fake.setExit(5);
